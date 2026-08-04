@@ -55,6 +55,11 @@ public class VillageManagerSettings : ISettings
     // Optimal smelters count
     public RangeNode<int> OptimalSmelters { get; set; } = new RangeNode<int>(3, 1, 10);
 
+    // --- Automation safety ---
+    public ToggleNode HumanizeAutomaticInput { get; set; } = new ToggleNode(true);
+    // Scales timing variance and cursor movement. 0 keeps only a small baseline delay.
+    public RangeNode<int> HumanizerStrength { get; set; } = new RangeNode<int>(60, 0, 100);
+
     [JsonIgnore]
     public ButtonNode ExportWorkerStats { get; set; } = new ButtonNode();
 

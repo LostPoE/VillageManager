@@ -1458,7 +1458,7 @@ public class VillageManager : BaseSettingsPlugin<VillageManagerSettings>
                 }
             }
 
-            await Task.Delay(180);
+            await HumanizedDelayAsync(180);
             var baseShipmentValue = ReadDisplayedShipmentValue(config);
             var dustAvailable = FindResourceAmountById(vs, "MagicDust");
             // Single monotonic action: add a small 5% buffer over the measured
@@ -1468,7 +1468,7 @@ public class VillageManager : BaseSettingsPlugin<VillageManagerSettings>
             if (dustToAdd > 0)
             {
                 await SetShipmentFieldAsync(config, "MagicDust", dustToAdd);
-                await Task.Delay(140);
+                await HumanizedDelayAsync(140);
             }
             var finalShipmentValue = ReadDisplayedShipmentValue(config);
 
@@ -1485,7 +1485,7 @@ public class VillageManager : BaseSettingsPlugin<VillageManagerSettings>
             Input.KeyUp(Keys.A);
             Input.KeyUp(Keys.V);
             Input.KeyUp(Keys.ControlKey);
-            Input.SetCursorPos(originalMouse);
+            await MoveCursorHumanizedAsync(originalMouse);
         }
     }
 
@@ -1497,20 +1497,76 @@ public class VillageManager : BaseSettingsPlugin<VillageManagerSettings>
         if (input is not { IsVisible: true }) return false;
 
         SetClipboardTextSta(amount.ToString());
-        Input.SetCursorPos(input.GetClientRectCache.Center.ToVector2Num());
-        await Task.Delay(80);
+        var inputRect = input.GetClientRectCache;
+        var target = inputRect.Center.ToVector2Num();
+        if (Settings.HumanizeAutomaticInput.Value)
+        {
+            var jitter = 1f + Settings.HumanizerStrength.Value / 40f;
+            target += new Vector2(
+                (float)(Random.Shared.NextDouble() * 2 - 1) * jitter,
+                (float)(Random.Shared.NextDouble() * 2 - 1) * jitter);
+        }
+        await MoveCursorHumanizedAsync(target);
+        await HumanizedDelayAsync(80);
         Input.Click(MouseButtons.Left);
-        await Task.Delay(60);
+        await HumanizedDelayAsync(60);
         Input.KeyDown(Keys.ControlKey);
         Input.KeyDown(Keys.A);
-        await Task.Delay(25);
+        await HumanizedDelayAsync(25);
         Input.KeyUp(Keys.A);
+        await HumanizedDelayAsync(20);
         Input.KeyDown(Keys.V);
-        await Task.Delay(30);
+        await HumanizedDelayAsync(30);
         Input.KeyUp(Keys.V);
+        await HumanizedDelayAsync(20);
         Input.KeyUp(Keys.ControlKey);
-        await Task.Delay(120);
+        await HumanizedDelayAsync(120);
         return true;
+    }
+
+    private async Task HumanizedDelayAsync(int baseMilliseconds)
+    {
+        if (!Settings.HumanizeAutomaticInput.Value)
+        {
+            await Task.Delay(baseMilliseconds);
+            return;
+        }
+
+        var strength = Settings.HumanizerStrength.Value / 100.0;
+        var variance = 0.15 + 0.45 * strength;
+        var factor = 1.0 + (Random.Shared.NextDouble() * 2.0 - 1.0) * variance;
+        // Longer hesitations happen only between action groups, never while a
+        // modifier-key sequence is in progress.
+        var occasionalPause = baseMilliseconds >= 60 && Random.Shared.NextDouble() < 0.06 * strength
+            ? Random.Shared.Next(90, 260)
+            : 0;
+        await Task.Delay(Math.Max(15, (int)(baseMilliseconds * factor) + occasionalPause));
+    }
+
+    private async Task MoveCursorHumanizedAsync(Vector2 destination)
+    {
+        if (!Settings.HumanizeAutomaticInput.Value)
+        {
+            Input.SetCursorPos(destination);
+            return;
+        }
+
+        var start = Input.MousePositionNum;
+        var strength = Settings.HumanizerStrength.Value / 100f;
+        var steps = Random.Shared.Next(3, 6 + (int)(strength * 4));
+        var bend = new Vector2(
+            (float)(Random.Shared.NextDouble() * 2 - 1) * 10f * strength,
+            (float)(Random.Shared.NextDouble() * 2 - 1) * 10f * strength);
+
+        for (var step = 1; step <= steps; step++)
+        {
+            var t = step / (float)steps;
+            // Smoothstep avoids constant-speed, perfectly linear cursor movement.
+            var smoothT = t * t * (3f - 2f * t);
+            var arc = bend * (4f * t * (1f - t));
+            Input.SetCursorPos(Vector2.Lerp(start, destination, smoothT) + arc);
+            await Task.Delay(Random.Shared.Next(7, 14 + (int)(strength * 13)));
+        }
     }
 
     private static long ReadDisplayedShipmentValue(Element config)
